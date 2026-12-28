@@ -1,0 +1,1252 @@
+{
+  "state": {
+    "outlet": {
+      "id": "koramangala",
+      "name": "Masala Junction",
+      "area": "Koramangala",
+      "city": "Bengaluru",
+      "licence": "11226001001234",
+      "phone": "+91 80000 00000",
+      "direct": true,
+      "radius": 6,
+      "taxBps": 250,
+      "dinerFee": 500,
+      "restaurantFee": 1000,
+      "minimum": 20000
+    },
+    "floor": [
+      {
+        "id": 1,
+        "seats": 2,
+        "status": "free",
+        "party": 0,
+        "section": "Main dining",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 2,
+        "seats": 4,
+        "status": "seated",
+        "party": 3,
+        "section": "Main dining",
+        "since": 1798471714287,
+        "orderId": "table-2-demo"
+      },
+      {
+        "id": 3,
+        "seats": 4,
+        "status": "free",
+        "party": 0,
+        "section": "Main dining",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 4,
+        "seats": 2,
+        "status": "billing",
+        "party": 2,
+        "section": "Main dining",
+        "since": 1798472434287,
+        "orderId": "table-4-demo"
+      },
+      {
+        "id": 5,
+        "seats": 6,
+        "status": "free",
+        "party": 0,
+        "section": "Main dining",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 6,
+        "seats": 4,
+        "status": "seated",
+        "party": 4,
+        "section": "Main dining",
+        "since": 1798472074287,
+        "orderId": "table-6-demo"
+      },
+      {
+        "id": 7,
+        "seats": 4,
+        "status": "held",
+        "party": 0,
+        "section": "Main dining",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 8,
+        "seats": 2,
+        "status": "free",
+        "party": 0,
+        "section": "Main dining",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 9,
+        "seats": 4,
+        "status": "ready",
+        "party": 3,
+        "section": "Main dining",
+        "since": 1798472974287,
+        "orderId": "table-9-demo"
+      },
+      {
+        "id": 10,
+        "seats": 6,
+        "status": "seated",
+        "party": 5,
+        "section": "Main dining",
+        "since": 1798472554287,
+        "orderId": "table-10-demo"
+      },
+      {
+        "id": 11,
+        "seats": 4,
+        "status": "cleaning",
+        "party": 0,
+        "section": "Main dining",
+        "since": 1798472914287,
+        "orderId": null
+      },
+      {
+        "id": 12,
+        "seats": 2,
+        "status": "free",
+        "party": 0,
+        "section": "Main dining",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 13,
+        "seats": 4,
+        "status": "seated",
+        "party": 2,
+        "section": "Patio",
+        "since": 1798472674287,
+        "orderId": null
+      },
+      {
+        "id": 14,
+        "seats": 6,
+        "status": "free",
+        "party": 0,
+        "section": "Patio",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 15,
+        "seats": 4,
+        "status": "held",
+        "party": 0,
+        "section": "Patio",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 16,
+        "seats": 2,
+        "status": "free",
+        "party": 0,
+        "section": "Patio",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 17,
+        "seats": 2,
+        "status": "free",
+        "party": 0,
+        "section": "Patio",
+        "since": 1798473154287,
+        "orderId": null
+      },
+      {
+        "id": 18,
+        "seats": 2,
+        "status": "free",
+        "party": 0,
+        "section": "Patio",
+        "since": 1798473154287,
+        "orderId": null
+      }
+    ],
+    "menu": [
+      {
+        "id": "paneer-tikka",
+        "name": "Paneer Tikka",
+        "category": "Starters",
+        "price": 32000,
+        "station": "Tandoor",
+        "minutes": 10,
+        "veg": true,
+        "recipe": {
+          "paneer": 160
+        },
+        "options": [
+          "extra-paneer",
+          "less-spicy"
+        ],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "chicken-tikka",
+        "name": "Chicken Tikka",
+        "category": "Starters",
+        "price": 36000,
+        "station": "Tandoor",
+        "minutes": 12,
+        "veg": false,
+        "recipe": {
+          "chicken": 190
+        },
+        "options": [
+          "less-spicy"
+        ],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "samosa",
+        "name": "Punjabi Samosa",
+        "category": "Starters",
+        "price": 11000,
+        "station": "Tandoor",
+        "minutes": 6,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "seekh",
+        "name": "Mutton Seekh Kebab",
+        "category": "Starters",
+        "price": 39000,
+        "station": "Tandoor",
+        "minutes": 12,
+        "veg": false,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "crispy-corn",
+        "name": "Crispy Masala Corn",
+        "category": "Starters",
+        "price": 19000,
+        "station": "Tandoor",
+        "minutes": 7,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "malai-tikka",
+        "name": "Chicken Malai Tikka",
+        "category": "Starters",
+        "price": 38000,
+        "station": "Tandoor",
+        "minutes": 12,
+        "veg": false,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "butter-chicken",
+        "name": "Butter Chicken",
+        "category": "Curries",
+        "price": 42000,
+        "station": "Curry",
+        "minutes": 14,
+        "veg": false,
+        "recipe": {
+          "chicken": 220,
+          "cream": 55
+        },
+        "options": [
+          "less-spicy"
+        ],
+        "allergen": "Contains cashew and dairy",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "chicken-curry",
+        "name": "Punjabi Chicken Curry",
+        "category": "Curries",
+        "price": 42000,
+        "station": "Curry",
+        "minutes": 14,
+        "veg": false,
+        "recipe": {
+          "chicken": 220,
+          "onion": 90
+        },
+        "options": [
+          "less-spicy"
+        ],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "dal",
+        "name": "Dal Makhani",
+        "category": "Curries",
+        "price": 29000,
+        "station": "Curry",
+        "minutes": 14,
+        "veg": true,
+        "recipe": {
+          "lentils": 120,
+          "cream": 40
+        },
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "palak",
+        "name": "Palak Paneer",
+        "category": "Curries",
+        "price": 33000,
+        "station": "Curry",
+        "minutes": 12,
+        "veg": true,
+        "recipe": {
+          "paneer": 150
+        },
+        "options": [
+          "extra-paneer",
+          "less-spicy"
+        ],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "chana",
+        "name": "Chana Masala",
+        "category": "Curries",
+        "price": 26000,
+        "station": "Curry",
+        "minutes": 10,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "aloo",
+        "name": "Jeera Aloo",
+        "category": "Curries",
+        "price": 23000,
+        "station": "Curry",
+        "minutes": 9,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "kadai",
+        "name": "Kadai Paneer",
+        "category": "Curries",
+        "price": 34000,
+        "station": "Curry",
+        "minutes": 12,
+        "veg": true,
+        "recipe": {
+          "paneer": 160,
+          "onion": 40
+        },
+        "options": [
+          "less-spicy"
+        ],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "mutton",
+        "name": "Mutton Rogan Josh",
+        "category": "Curries",
+        "price": 48000,
+        "station": "Curry",
+        "minutes": 16,
+        "veg": false,
+        "recipe": {},
+        "options": [
+          "less-spicy"
+        ],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "biryani",
+        "name": "Chicken Biryani",
+        "category": "Rice & bread",
+        "price": 31000,
+        "station": "Curry",
+        "minutes": 14,
+        "veg": false,
+        "recipe": {
+          "chicken": 200,
+          "rice": 150
+        },
+        "options": [
+          "less-spicy",
+          "extra-spicy"
+        ],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "veg-biryani",
+        "name": "Vegetable Biryani",
+        "category": "Rice & bread",
+        "price": 27000,
+        "station": "Curry",
+        "minutes": 12,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "jeera-rice",
+        "name": "Jeera Rice",
+        "category": "Rice & bread",
+        "price": 17000,
+        "station": "Curry",
+        "minutes": 6,
+        "veg": true,
+        "recipe": {
+          "rice": 120
+        },
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "naan",
+        "name": "Butter Naan",
+        "category": "Rice & bread",
+        "price": 6000,
+        "station": "Tandoor",
+        "minutes": 4,
+        "veg": true,
+        "recipe": {
+          "flour": 75,
+          "butter": 10
+        },
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "garlic-naan",
+        "name": "Garlic Naan",
+        "category": "Rice & bread",
+        "price": 8000,
+        "station": "Tandoor",
+        "minutes": 4,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "roti",
+        "name": "Tandoori Roti",
+        "category": "Rice & bread",
+        "price": 4500,
+        "station": "Tandoor",
+        "minutes": 4,
+        "veg": true,
+        "recipe": {
+          "flour": 55
+        },
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "kulcha",
+        "name": "Amritsari Kulcha",
+        "category": "Rice & bread",
+        "price": 11000,
+        "station": "Tandoor",
+        "minutes": 6,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "raita",
+        "name": "Raita",
+        "category": "Sides",
+        "price": 6000,
+        "station": "Drinks",
+        "minutes": 2,
+        "veg": true,
+        "recipe": {
+          "curd": 110
+        },
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "papad",
+        "name": "Masala Papad",
+        "category": "Sides",
+        "price": 8000,
+        "station": "Tandoor",
+        "minutes": 4,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "salad",
+        "name": "Kachumber Salad",
+        "category": "Sides",
+        "price": 10000,
+        "station": "Drinks",
+        "minutes": 3,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "soda",
+        "name": "Masala Soda",
+        "category": "Drinks",
+        "price": 8000,
+        "station": "Drinks",
+        "minutes": 3,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "lassi",
+        "name": "Sweet Lassi",
+        "category": "Drinks",
+        "price": 12000,
+        "station": "Drinks",
+        "minutes": 3,
+        "veg": true,
+        "recipe": {
+          "curd": 140
+        },
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "lime",
+        "name": "Fresh Lime Soda",
+        "category": "Drinks",
+        "price": 9500,
+        "station": "Drinks",
+        "minutes": 3,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "chai",
+        "name": "Masala Chai",
+        "category": "Drinks",
+        "price": 7500,
+        "station": "Drinks",
+        "minutes": 5,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "gulab",
+        "name": "Gulab Jamun",
+        "category": "Desserts",
+        "price": 12000,
+        "station": "Drinks",
+        "minutes": 4,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": false,
+        "version": 1
+      },
+      {
+        "id": "kulfi",
+        "name": "Malai Kulfi",
+        "category": "Desserts",
+        "price": 15000,
+        "station": "Drinks",
+        "minutes": 2,
+        "veg": true,
+        "recipe": {},
+        "options": [],
+        "allergen": "",
+        "soldOut": true,
+        "version": 1
+      }
+    ],
+    "staff": [
+      {
+        "id": "owner",
+        "role": "owner",
+        "name": "Latha Reddy",
+        "email": "owner@dinely.demo",
+        "outletId": "koramangala",
+        "active": true
+      },
+      {
+        "id": "manager",
+        "role": "manager",
+        "name": "Meera Rao",
+        "email": "manager@dinely.demo",
+        "outletId": "koramangala",
+        "active": true
+      },
+      {
+        "id": "waiter",
+        "role": "waiter",
+        "name": "Joseph D’Souza",
+        "email": "waiter@dinely.demo",
+        "outletId": "koramangala",
+        "active": true
+      },
+      {
+        "id": "cashier",
+        "role": "cashier",
+        "name": "Anita Sharma",
+        "email": "cashier@dinely.demo",
+        "outletId": "koramangala",
+        "active": true
+      },
+      {
+        "id": "kitchen",
+        "role": "kitchen",
+        "name": "Chef Bilal",
+        "email": "kitchen@dinely.demo",
+        "outletId": "koramangala",
+        "active": true
+      },
+      {
+        "id": "store",
+        "role": "store",
+        "name": "Ravi Kumar",
+        "email": "store@dinely.demo",
+        "outletId": "koramangala",
+        "active": true
+      },
+      {
+        "id": "accountant",
+        "role": "accountant",
+        "name": "Mr. Shetty",
+        "email": "accountant@dinely.demo",
+        "outletId": "koramangala",
+        "active": true
+      }
+    ],
+    "orders": [
+      {
+        "id": "table-2-demo",
+        "number": 1180,
+        "tableId": 2,
+        "channel": "dine-in",
+        "status": "cooking",
+        "created": 1798471714287,
+        "alert": "",
+        "items": [
+          {
+            "id": "palak",
+            "name": "Palak Paneer",
+            "category": "Curries",
+            "price": 33000,
+            "station": "Curry",
+            "minutes": 12,
+            "veg": true,
+            "recipe": {
+              "paneer": 150
+            },
+            "options": [
+              "extra-paneer",
+              "less-spicy"
+            ],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-palak",
+            "menuId": "palak",
+            "quantity": 1,
+            "status": "cooking",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1180
+          },
+          {
+            "id": "naan",
+            "name": "Butter Naan",
+            "category": "Rice & bread",
+            "price": 6000,
+            "station": "Tandoor",
+            "minutes": 4,
+            "veg": true,
+            "recipe": {
+              "flour": 75,
+              "butter": 10
+            },
+            "options": [],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-naan",
+            "menuId": "naan",
+            "quantity": 3,
+            "status": "cooking",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1180
+          }
+        ],
+        "payments": []
+      },
+      {
+        "id": "table-4-demo",
+        "number": 1179,
+        "tableId": 4,
+        "channel": "dine-in",
+        "status": "served",
+        "created": 1798470934287,
+        "alert": "",
+        "items": [
+          {
+            "id": "chicken-tikka",
+            "name": "Chicken Tikka",
+            "category": "Starters",
+            "price": 36000,
+            "station": "Tandoor",
+            "minutes": 12,
+            "veg": false,
+            "recipe": {
+              "chicken": 190
+            },
+            "options": [
+              "less-spicy"
+            ],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-chicken-tikka",
+            "menuId": "chicken-tikka",
+            "quantity": 1,
+            "status": "served",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1179
+          },
+          {
+            "id": "lassi",
+            "name": "Sweet Lassi",
+            "category": "Drinks",
+            "price": 12000,
+            "station": "Drinks",
+            "minutes": 3,
+            "veg": true,
+            "recipe": {
+              "curd": 140
+            },
+            "options": [],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-lassi",
+            "menuId": "lassi",
+            "quantity": 2,
+            "status": "served",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1179
+          }
+        ],
+        "payments": []
+      },
+      {
+        "id": "table-6-demo",
+        "number": 1181,
+        "tableId": 6,
+        "channel": "dine-in",
+        "status": "queued",
+        "created": 1798472074287,
+        "alert": "",
+        "items": [
+          {
+            "id": "dal",
+            "name": "Dal Makhani",
+            "category": "Curries",
+            "price": 29000,
+            "station": "Curry",
+            "minutes": 14,
+            "veg": true,
+            "recipe": {
+              "lentils": 120,
+              "cream": 40
+            },
+            "options": [],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-dal",
+            "menuId": "dal",
+            "quantity": 1,
+            "status": "queued",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1181
+          },
+          {
+            "id": "naan",
+            "name": "Butter Naan",
+            "category": "Rice & bread",
+            "price": 6000,
+            "station": "Tandoor",
+            "minutes": 4,
+            "veg": true,
+            "recipe": {
+              "flour": 75,
+              "butter": 10
+            },
+            "options": [],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-naan",
+            "menuId": "naan",
+            "quantity": 4,
+            "status": "queued",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1181
+          }
+        ],
+        "payments": []
+      },
+      {
+        "id": "table-9-demo",
+        "number": 1182,
+        "tableId": 9,
+        "channel": "dine-in",
+        "status": "ready",
+        "created": 1798472254287,
+        "alert": "",
+        "items": [
+          {
+            "id": "paneer-tikka",
+            "name": "Paneer Tikka",
+            "category": "Starters",
+            "price": 32000,
+            "station": "Tandoor",
+            "minutes": 10,
+            "veg": true,
+            "recipe": {
+              "paneer": 160
+            },
+            "options": [
+              "extra-paneer",
+              "less-spicy"
+            ],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-paneer-tikka",
+            "menuId": "paneer-tikka",
+            "quantity": 1,
+            "status": "ready",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1182
+          },
+          {
+            "id": "soda",
+            "name": "Masala Soda",
+            "category": "Drinks",
+            "price": 8000,
+            "station": "Drinks",
+            "minutes": 3,
+            "veg": true,
+            "recipe": {},
+            "options": [],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-soda",
+            "menuId": "soda",
+            "quantity": 3,
+            "status": "ready",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1182
+          }
+        ],
+        "payments": []
+      },
+      {
+        "id": "table-10-demo",
+        "number": 1183,
+        "tableId": 10,
+        "channel": "dine-in",
+        "status": "cooking",
+        "created": 1798472554287,
+        "alert": "",
+        "items": [
+          {
+            "id": "butter-chicken",
+            "name": "Butter Chicken",
+            "category": "Curries",
+            "price": 42000,
+            "station": "Curry",
+            "minutes": 14,
+            "veg": false,
+            "recipe": {
+              "chicken": 220,
+              "cream": 55
+            },
+            "options": [
+              "less-spicy"
+            ],
+            "allergen": "Contains cashew and dairy",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-butter-chicken",
+            "menuId": "butter-chicken",
+            "quantity": 2,
+            "status": "cooking",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1183
+          },
+          {
+            "id": "jeera-rice",
+            "name": "Jeera Rice",
+            "category": "Rice & bread",
+            "price": 17000,
+            "station": "Curry",
+            "minutes": 6,
+            "veg": true,
+            "recipe": {
+              "rice": 120
+            },
+            "options": [],
+            "allergen": "",
+            "soldOut": false,
+            "version": 1,
+            "itemId": "demo-jeera-rice",
+            "menuId": "jeera-rice",
+            "quantity": 2,
+            "status": "cooking",
+            "modifiers": [],
+            "note": "",
+            "startAt": 1798472794287,
+            "readyAt": 1798473634287,
+            "kot": 1183
+          }
+        ],
+        "payments": []
+      }
+    ],
+    "reservations": [
+      {
+        "id": "rao",
+        "name": "Rao family",
+        "party": 4,
+        "tableId": 7,
+        "time": "19:45",
+        "status": "held"
+      },
+      {
+        "id": "mehta",
+        "name": "Mehta party",
+        "party": 3,
+        "tableId": 15,
+        "time": "20:15",
+        "status": "held"
+      }
+    ],
+    "ingredients": [
+      {
+        "id": "chicken",
+        "name": "Chicken",
+        "unit": "g",
+        "cost": 240,
+        "threshold": 10000,
+        "counted": 13100,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 14200,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "paneer",
+        "name": "Paneer",
+        "unit": "g",
+        "cost": 360,
+        "threshold": 3000,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 5400,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "flour",
+        "name": "Wheat flour",
+        "unit": "g",
+        "cost": 45,
+        "threshold": 12000,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 24000,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "rice",
+        "name": "Basmati rice",
+        "unit": "g",
+        "cost": 135,
+        "threshold": 10000,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 18500,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "cream",
+        "name": "Fresh cream",
+        "unit": "ml",
+        "cost": 235,
+        "threshold": 2000,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 1800,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "lentils",
+        "name": "Black lentils",
+        "unit": "g",
+        "cost": 145,
+        "threshold": 3000,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 6200,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "curd",
+        "name": "Curd",
+        "unit": "g",
+        "cost": 80,
+        "threshold": 2200,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 4500,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "onion",
+        "name": "Onions",
+        "unit": "g",
+        "cost": 35,
+        "threshold": 6000,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 12100,
+            "reason": "Opening balance"
+          }
+        ]
+      },
+      {
+        "id": "butter",
+        "name": "Butter",
+        "unit": "g",
+        "cost": 520,
+        "threshold": 1400,
+        "movements": [
+          {
+            "at": 1798437154287,
+            "qty": 3000,
+            "reason": "Opening balance"
+          }
+        ]
+      }
+    ],
+    "devices": [],
+    "sessions": [],
+    "bills": [],
+    "refunds": [],
+    "settlements": [],
+    "reports": [],
+    "reviews": [],
+    "processed": {},
+    "nextOrder": 1184,
+    "nextBill": 8812,
+    "nextKot": 1184,
+    "nextRefund": 210,
+    "revision": 1,
+    "audit": [
+      {
+        "id": "opening-ready",
+        "at": 1798472974287,
+        "by": "Chef Bilal",
+        "action": "Table 09 is ready",
+        "detail": "2 dishes ready at the pass",
+        "kind": "ready"
+      },
+      {
+        "id": "opening-bill",
+        "at": 1798472434287,
+        "by": "Anita Sharma",
+        "action": "Bill requested for Table 04",
+        "detail": "2 guests · Main dining",
+        "kind": "billing"
+      },
+      {
+        "id": "opening-booking",
+        "at": 1798471954287,
+        "by": "Meera Rao",
+        "action": "Table 07 reserved",
+        "detail": "Rao family · 4 guests",
+        "kind": "reservation"
+      }
+    ]
+  },
+  "modifiers": {
+    "extra-paneer": {
+      "id": "extra-paneer",
+      "name": "Extra paneer",
+      "price": 5000,
+      "recipe": {
+        "paneer": 60
+      }
+    },
+    "less-spicy": {
+      "id": "less-spicy",
+      "name": "Less spicy",
+      "price": 0
+    },
+    "extra-spicy": {
+      "id": "extra-spicy",
+      "name": "Extra spicy",
+      "price": 0
+    }
+  },
+  "roles": {
+    "owner": "Owner",
+    "manager": "Branch manager",
+    "waiter": "Waiter",
+    "cashier": "Cashier",
+    "kitchen": "Kitchen staff",
+    "store": "Store keeper",
+    "accountant": "Accountant"
+  }
+}
