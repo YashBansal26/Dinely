@@ -127,7 +127,9 @@ def item_shares(items, totals):
 def next_bill_number(state, day):
     year, month, _ = map(int, day.split("-"))
     fy = year if month >= 4 else year - 1
-    prefix = f"KRM/{fy % 100:02}-{(fy + 1) % 100:02}/"
+    outlet = state["outlet"]["id"]
+    series = "KRM" if outlet == "koramangala" else outlet.upper()
+    prefix = f"{series}/{fy % 100:02}-{(fy + 1) % 100:02}/"
     if "billYear" not in state:
         last = state["bills"][-1]["number"] if state["bills"] else prefix
         state["billYear"] = last.rsplit("/", 1)[0] + "/"
@@ -177,6 +179,40 @@ def ticket(state, order, items, sent_at=None):
                                    readyAt=due, acknowledged=not order["alert"]))
     order["status"] = "queued"
     return dict(kot=kot, readyAt=ready)
+
+
+def send_service_order(state, input, actor):
+    table = lookup(state["floor"], input.tableId, "Table not found.") if input.channel == "dine-in" else None
+    if table:
+        require(input.orderId is None or input.orderId == table["orderId"], 409, "Table order changed. Check the current party.")
+        require(input.tableSince is None or input.tableSince == table["since"], 409, "Table changed. Check the current party.")
+    existing = table["orderId"] if table else input.orderId
+    order = lookup(state["orders"], existing, "Order not found.") if existing else None
+    items = priced_items(state, input.items, order)
+    if order:
+        require(order["outletId"] == state["outlet"]["id"], 404, "Order not found.")
+        require(order["channel"] == input.channel and order["tableId"] == input.tableId, 409, "This order belongs to another table or channel.")
+        require(not order.get("billing") and not order.get("billId"), 409, "The order is locked for billing.")
+    require(not table or table["status"] in ("seated", "ready"), 409, "Seat the table before sending an order.")
+    if not order:
+        order = dict(id=uid(), number=state["nextOrder"], tableId=table["id"] if table else None, channel=input.channel,
+                     items=[], status="open", alert="", created=now(), payments=[], outletId=state["outlet"]["id"], party=table["party"] if table else 0,
+                     taxBps=state["outlet"]["taxBps"], menuSnapshot={dish["id"]: dish for dish in state["menu"]})
+        state["nextOrder"] += 1
+        state["orders"].append(order)
+        if table:
+            table["orderId"] = order["id"]
+    if input.alert and input.alert != order["alert"]:
+        order["alert"] = input.alert
+        for item in order["items"]:
+            if item["status"] in ("queued", "blocked"):
+                item["acknowledged"] = False
+    result = ticket(state, order, items)
+    if table:
+        table["status"] = "seated"
+    audit(state, actor, f"KOT-{result['kot']} sent to kitchen", table_name(table["id"]) if table else order_code(order), "order",
+          kot_no=f"KOT-{result['kot']}", channel=order["channel"])
+    return dict(result, orderId=order["id"])
 
 
 def outlet_stock(state):
@@ -337,6 +373,15 @@ def reconcile(state, raw, sample):
 
 
 NUMBERS = dict(a=1, an=1, one=1, ek=1, two=2, do=2, three=3, teen=3, four=4, char=4, chaar=4, five=5, paanch=5, six=6)
+NUMBERS.update(dict(zip("एक दो तीन चार पाँच छह ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಐದು ಆರು".split(), (1, 2, 3, 4, 5, 6) * 2)))
+MENU_ALIASES = {
+    "biryani": ("chicken biriyani", "चिकन बिरयानी", "ಚಿಕನ್ ಬಿರಿಯಾನಿ"),
+    "raita": ("रायता", "ರಾಯ್ತಾ"),
+    "naan": ("बटर नान", "ಬೆಣ್ಣೆ ನಾನ್"),
+    "dal": ("दाल मखनी", "ದಾಲ್ ಮಖನಿ"),
+    "paneer-tikka": ("पनीर टिक्का", "ಪನೀರ್ ಟಿಕ್ಕಾ"),
+    "soda": ("मसाला सोडा", "ಮಸಾಲಾ ಸೋಡಾ"),
+}
 ALLERGY_MESSAGE = "For an allergy please call the restaurant before you order."
 ALLERGY_QUERY = re.compile(
     r"allerg|alerg|intoleran|anaphyla|coeliac|celiac|sensitivity|sensitive to|"
@@ -345,21 +390,27 @@ ALLERGY_QUERY = re.compile(
     r"dairy|milk[- ]free|egg[- ]free|wheat[- ]free|contains?\b|safe (?:to|for)|"
     r"(?:can(?:not|'t)?|should|could|may) (?:i|my|we|a|someone)|"
     r"(?:avoid|without|no|free of|any|include|has|have|uses?|with) (?:any )?(?:eggs?|milk|wheat|fish|mustard)|"
-    r"moongphali|mungfali|kaju|badam|doodh|एलर्जी|मूंगफली|काजू|दूध"
+    r"moongphali|mungfali|kaju|badam|doodh|एलर्जी|मूंगफली|काजू|दूध|ಅಲರ್ಜಿ|ಗೋಡಂಬಿ|ಕಡಲೆಕಾಯಿ|ಹಾಲು"
 )
 
 
 def suggest(state, text):
+    from difflib import SequenceMatcher
+
     text = text.lower()
     output = dict(items=[], version="local-menu-v1", message="")
     if ALLERGY_QUERY.search(text):
         return dict(output, message=ALLERGY_MESSAGE)
     matches = []
-    for dish in state["menu"]:
-        if dish["soldOut"]:
-            continue
-        label = dish["name"].lower()
-        pattern = r"\b(?:(\d{1,2}|" + "|".join(NUMBERS) + r")\s+)?(" + re.escape(label) + r"s?)\b"
+    available = [dish for dish in state["menu"] if not dish["soldOut"]]
+    if re.search(r"\bpizzas?\b", text) and not any("pizza" in dish["name"].lower() for dish in available):
+        best = sorted(available, key=lambda dish: ("paneer" in text and "paneer" not in dish["name"].lower(),
+                                                    -SequenceMatcher(None, text, dish["name"].lower()).ratio()))
+        return dict(output, alternatives=[dish["name"] for dish in best[:3]], message="Pizza is unavailable. Try one of these dishes.")
+    for dish in available:
+        names = (dish["name"].lower(), *MENU_ALIASES.get(dish["id"], ()))
+        labels = "|".join(re.escape(name) for name in names)
+        pattern = r"(?<!\w)(?:(\d{1,2}|" + "|".join(NUMBERS) + r")\s+)?(" + labels + r")s?(?!\w)"
         matches.extend((match, dish) for match in re.finditer(pattern, text))
     taken = []
     for match, dish in sorted(matches, key=lambda entry: (entry[0].start(), -len(entry[0][0]))):
@@ -372,9 +423,18 @@ def suggest(state, text):
         word = match[1] or "1"
         qty = int(word) if word.isdigit() else NUMBERS[word]
         if 1 <= qty <= 50 and not any(item["menuId"] == dish["id"] for item in output["items"]):
-            if dish.get("spiceRequired"):
-                return dict(output, items=[], message=f"Choose a spice level for {dish['name']} in the menu.")
-            output["items"].append(dict(menuId=dish["id"], quantity=qty, options=[], note="", version=dish["version"]))
+            spice = next((option for pattern, option in ((r"\b(?:less spicy|mild)\b", "less-spicy"),
+                          (r"\bmedium\b", "medium"), (r"\b(?:extra spicy|hot|thodi spicy)\b", "extra-spicy"))
+                          if option in dish["options"] and re.search(pattern, text)), None)
+            if dish.get("spiceRequired") and not spice:
+                return dict(output, items=[], question=f"Which spice level for {dish['name']}?",
+                            message=f"Choose a spice level for {dish['name']} in the menu.")
+            output["items"].append(dict(menuId=dish["id"], quantity=qty, options=[spice] if spice else [], note="", version=dish["version"]))
+            if spice and qty > 1:
+                output["question"] = f"Use this spice level for all {qty} portions of {dish['name']}?"
     output["message"] = "Review the dishes and quantities before adding them." if output["items"] else "No available dishes matched. Try a dish name from this menu."
+    if not output["items"]:
+        best = sorted(available, key=lambda dish: -SequenceMatcher(None, text, dish["name"].lower()).ratio())
+        output["alternatives"] = [dish["name"] for dish in best[:3]]
     return output
 

@@ -69,6 +69,8 @@ class BillQuote(BaseModel):
     discount: Money = 0
     discountBps: int | None = Field(default=None, ge=0, le=10000)
     shares: int = Field(default=1, ge=1, le=20)
+    guestId: Short | None = None
+    loyaltyPoints: int = Field(default=0, ge=0, le=100000)
 
 
 class Payment(BillQuote):
@@ -94,6 +96,7 @@ class Availability(BaseModel):
 class Dish(BaseModel):
     id: Short | None = None
     version: int | None = None
+    publishTo: list[Short] = Field(default_factory=list, max_length=20)
     spiceRequired: bool = False
     name: Short
     category: Short
@@ -124,10 +127,15 @@ class Checkout(DirectQuote):
     name: Short
     phone: str = Field(pattern=r"^[+\d][\d\s-]{7,18}$")
     address: Note = ""
+    guestToken: str = Field(default="", max_length=100)
+    approvalId: str = Field(default="", max_length=100)
+    approvalToken: str = Field(default="", max_length=100)
+    poolZone: str = Field(default="", pattern=r"^(?:[1-9]\d{5})?$")
 
 
 class AssistantText(BaseModel):
     text: str = Field(min_length=2, max_length=300)
+    language: Literal["en", "hi", "kn"] = "en"
 
 
 class Suggestion(BaseModel):
@@ -135,6 +143,8 @@ class Suggestion(BaseModel):
     items: list[Line] = Field(max_length=40)
     version: Literal["local-menu-v1"]
     message: Note
+    alternatives: list[Short] = Field(default_factory=list, max_length=3)
+    question: Note = ""
 
 
 class Issue(BaseModel):
@@ -206,5 +216,10 @@ class DeliveryEvent(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     event_id: Short
     order_id: Short
-    status: Literal["picked-up", "delivered", "collected"]
+    status: Literal["picked-up", "delivered", "collected", "accepted", "arrived", "rider-cancelled"]
+    reference: Short | None = None
+
+
+class RiderUpdate(BaseModel):
+    status: Literal["accepted", "arrived", "rider-cancelled"]
 

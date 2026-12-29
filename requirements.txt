@@ -3,4 +3,5 @@ uvicorn==0.34.3
 pydantic==2.11.7
 argon2-cffi==21.3.0
 tzdata==2026.6
+qrcode==8.2
 

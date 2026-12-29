@@ -2,6 +2,8 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 from pathlib import Path
 
 from argon2 import PasswordHasher
@@ -16,6 +18,8 @@ MODIFIERS["medium"] = {"id": "medium", "name": "Medium spice", "price": 0}
 ROLES = FIXTURE["roles"]
 DEMO_PASSWORD = "DinelyDemo!"
 HASHER = PasswordHasher()
+BRANCH = ContextVar("branch", default=None)
+SHARED = ("staff", "sessions", "devices", "loyalty", "assistantAccess", "deliveryPools")
 
 
 def now():
@@ -69,7 +73,34 @@ def upgrade(state):
         if dish["id"] == "biryani" and dish["version"] == 1:
             dish["options"] = ["less-spicy", "medium", "extra-spicy"]
         dish.setdefault("spiceRequired", False)
-    state["schemaVersion"] = 2
+    state.setdefault("branches", {})
+    state.setdefault("assignments", [])
+    state.setdefault("purchasing", dict(suppliers={}, plans={}, orders=[], outbox=[]))
+    state.setdefault("loyalty", dict(guests={}, challenges={}, campaigns=[]))
+    state.setdefault("feeInvoices", {})
+    state.setdefault("assistantAccess", dict(grants={}, drafts={}))
+    state.setdefault("deliveryPools", {})
+    state.setdefault("tableLinks", {})
+    state["outlet"].setdefault("postalCode", "560034")
+    for device in state["devices"]:
+        device.setdefault("outletId", outlet_id)
+    state["schemaVersion"] = 4
+
+
+def new_branch(root, settings):
+    branch = deepcopy(FIXTURE["state"])
+    branch["outlet"].update(settings)
+    for key in ("orders", "bills", "refunds", "settlements", "sessions", "reservations", "devices", "audit"):
+        branch[key] = []
+    branch["processed"] = {}
+    branch["revision"] = 0
+    branch["menu"] = deepcopy(root["menu"])
+    for table in branch["floor"]:
+        table.update(status="free", party=0, orderId=None, since=now())
+    for ingredient in branch["ingredients"]:
+        ingredient.update(movements=[], counted=None)
+    upgrade(branch)
+    return {key: value for key, value in branch.items() if key not in (*SHARED, "branches", "assignments")}
 
 
 class Store:
@@ -95,22 +126,43 @@ class Store:
                 connection.execute("INSERT OR IGNORE INTO outlet_state VALUES (1, ?)", (json.dumps(seed()),))
             else:
                 state = json.loads(row[0])
-                if state.get("schemaVersion", 1) < 2:
+                if state.get("schemaVersion", 1) < 4:
+                    for branch in state.get("branches", {}).values():
+                        branch.setdefault("tableLinks", {})
+                        branch["schemaVersion"] = 4
                     upgrade(state)
                     connection.execute("UPDATE outlet_state SET body = ? WHERE id = 1", (json.dumps(state),))
             connection.commit()
 
-    def read(self):
+    def read_root(self):
         with self.connect() as connection:
             return json.loads(connection.execute("SELECT body FROM outlet_state WHERE id = 1").fetchone()[0])
 
+    def read(self):
+        root = self.read_root()
+        return self._scope(root)
+
+    def _scope(self, root, branch=None):
+        branch = branch or BRANCH.get()
+        if branch and branch != root["outlet"]["id"]:
+            scoped = root["branches"][branch]
+            return dict(scoped, **{key: root[key] for key in (*SHARED, "assignments", "branches")})
+        return root
+
     @contextmanager
-    def write(self):
+    def write(self, *, all_outlets=False):
         with self.connect() as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
-            state = json.loads(connection.execute("SELECT body FROM outlet_state WHERE id = 1").fetchone()[0])
+            root = json.loads(connection.execute("SELECT body FROM outlet_state WHERE id = 1").fetchone()[0])
+            state = root if all_outlets else self._scope(root)
             yield state
-            connection.execute("UPDATE outlet_state SET body = ? WHERE id = 1", (json.dumps(state),))
+            if state is not root:
+                for key in SHARED:
+                    root[key] = state[key]
+                root["branches"][state["outlet"]["id"]] = {
+                    key: value for key, value in state.items() if key not in (*SHARED, "assignments", "branches")
+                }
+            connection.execute("UPDATE outlet_state SET body = ? WHERE id = 1", (json.dumps(root),))
 
 
 if __name__ == "__main__":

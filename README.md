@@ -39,6 +39,15 @@ For frontend development, run `python -m uvicorn dinely.app:app --reload` in one
 
 Open **Settlements → Load sample**. The sample ledger expects ₹2,333.79 and received ₹2,270.79, a ₹63.00 shortfall. The proof identifies both lines for refund RF-209. Export the CSV, mark the proof as sent and record the ₹63.00 correction to close the exception. For a custom import, use the header `type,id,amount` and the types `payment`, `fee`, `refund` and `payout`.
 
+## P1 workflows
+
+- **Reservations.** In the staff workspace, open **Reservations** or choose **New reservation** on the floor. Choose a date, time and party size. Guests can book from the restaurant page after verifying a demo phone number. The booking screen offers the smallest available table first and suggests other tables or slots if another guest books first. **Outlets** controls opening hours, joined tables and busy-hour walk-in capacity.
+- **Purchases.** An owner or manager can add a supplier in **Purchases**. Set usage per day, lead time, reserve and pack size in the units shown for the ingredient. Request the proposed quantity, approve it as a manager, then record one or more receipts against the order. Supplier orders appear in the local outbox.
+- **Outlets.** Add an outlet with a sample licence and PIN code. The owner can assign a team member a branch role and an access schedule. Switch using the **Outlets** screen or profile menu. Publish menu changes to selected outlets from the main outlet's menu editor. Table plans, orders, billing, stock and purchases are tracked per outlet.
+- **Guest program.** Create a guest profile at [the guest account page](http://127.0.0.1:5173/guest) with the local verification code and choose each consent separately. Copy the guest ID into the bill to earn or redeem points. Guests can change consent, review their inbox, export their data or delete the profile. Owners can draft and approve campaigns during the configured delivery hours.
+- **Network and finance.** Add an outlet to make it searchable at [the restaurant directory](http://127.0.0.1:5173/network). **Flat-fee invoices** lists the stored fees charged on completed direct orders. Select a closed month to issue a statement and print it. The kitchen can print individual tickets, and billing can print receipts.
+- **Delivery and language.** The delivery planner creates a rider request six minutes before the planned ready time. It requests the second test partner after five minutes without acceptance. Use **Deliveries** to follow the attempts. The staff profile and public navigation offer English, Hindi and Kannada for common labels and actions.
+
 ## Verification
 
 ```sh
@@ -50,14 +59,26 @@ The full run builds the UI, runs the Python tests and launches an isolated brows
 
 For quick checks, use `npm test` for the [19 numbered P0 scenarios](tests/test_p0.py) and additional regressions and workflows. Run `npm run build` followed by `npm run test:browser` to check the staff and ordering screens at 390, 768 and 1440 pixels, Table 7, split payments, settlement and a short disconnect. The server exposes [interactive API docs](http://127.0.0.1:5173/api/docs).
 
-The local payment and delivery simulators exercise signed events. To supply your own test events, set `DINELY_PAYMENT_SECRET` and `DINELY_DELIVERY_SECRET` before starting the server. POST to `/api/v1/integrations/payment-events` or `/api/v1/integrations/delivery-events` with the Unix time in seconds in `X-Timestamp`. Set `X-Signature` to the lowercase hex HMAC-SHA256 of the timestamp, a period and the exact JSON bytes using that partner's secret. See [the event tests](tests/test_p0.py) for replay and rejection examples.
+The local payment and delivery simulators exercise signed events. To supply your own test events, set `DINELY_PAYMENT_SECRET` and `DINELY_DELIVERY_SECRET` before starting the server. POST to `/api/v1/integrations/payment-events` or `/api/v1/integrations/delivery-events` with the Unix time in seconds in `X-Timestamp`. Set `X-Signature` to the lowercase hex HMAC-SHA256 of the timestamp, a period and the exact JSON bytes using that partner's secret. For an added outlet, send its identifier in `X-Dinely-Outlet`. See [the event tests](tests/test_p0.py) for replay and rejection examples.
+
+Run `npm run test:p1` for the build, Python suite, P1 browser workflows and T-24. T-24 submits 60 orders at ten-second intervals and measures elapsed time from order submission to ticket rendering in Chrome. Its threshold is a 95th-percentile latency of one second. Allow about 11 minutes. The four other numbered P1 tests run in the Python suite.
+
+## P2 workflows
+
+- **Demand forecast.** Select a date and horizon in the staff workspace. The projection uses up to eight weeks of completed sales, preferring the same weekday. Future reservations provide a lower bound for expected covers. Staff numbers are hourly recommendations based on the estimated orders and covers. When sales history is sparse, the screen shows when it uses recent days, purchase plans or reservations.
+- **Menu engineering.** Choose a completed sales period to compare portions sold and contribution per portion by menu category. Discounts are allocated across dishes, and historical food costs are read from the sale. Dishes with missing costs remain unclassified. The measure excludes overhead, partner fees and later refunds.
+- **Outside assistants.** Verify a guest account, create an access grant with an outlet, a per-order maximum and an expiry, then give the one-time token to the assistant. Use `Authorization: Bearer <token>` for `GET /api/v1/agent/outlets`, `GET /api/v1/agent/outlets/{slug}/menu`, `POST /api/v1/agent/outlets/{slug}/cart` and `POST /api/v1/agent/outlets/{slug}/cart/{cart_id}/approval`. The cart uses the public quote fields `items`, `fulfilment` and `distance`. The diner signs in to open the returned approval path and completes checkout. Approvals expire after 15 minutes or earlier if the grant expires or is revoked.
+- **Shared delivery.** Configure two nearby outlets with their pickup coordinates and one common delivery PIN code. Diners choose to share a rider at checkout. The owner can match orders when the kitchens are within 2 km and ready times are within ten minutes. Pickup waits for both kitchens and each delivery is completed individually. This uses the local rider simulation and retains each order's original fees.
+- **Table QR ordering.** Seat a table, reopen it on the floor and choose **Table QR ordering → Generate QR link**. The QR uses the web origin visible to staff. The guest reviews the cart and sends it to the existing kitchen queue. The order goes onto the table's regular bill. Staff can rotate or close the link, and the link stops accepting orders when the bill opens or the seating changes.
+
+Run `npm run test:p2` to build the app and run the Python and P2 Chrome suites. Section 17 of the PRD ends its numbered table at T‑24, so the [P2 acceptance tests](tests/test_p2.py) are named for the five capabilities in Section 5.3. The browser test covers table ordering through the kitchen, the planning screens, pooled delivery configuration and diner-approved assistant checkout.
 
 ## Demo scope
 
-- One restaurant and one outlet. Reservations are held at the table level. The browser polls for live updates and retains unsent drafts in the current tab.
+- The default database starts with Masala Junction in Koramangala. Additional outlets can be created through the owner workspace. The floor and kitchen use server-sent events with a periodic refresh for recovery. Unsent drafts are stored in the current tab.
 - The ordering assistant matches menu text locally and returns validated suggestions for review. The demo uses Hindi and English number words and takes no model API key.
 - Checkout validates sample contact fields. It does not retain or send contact details. Payments, rider handoffs and refunds use simulated events. Distances are entered manually. The illustrated tax and fee settings are configurable.
-- Discounts, custom amounts, equal shares, splits by dish and receipts are available. A full loyalty ledger, automated procurement, live provider connections, multi-outlet operations, device fleet management and production hosting are outside the demo.
+- Phone verification, campaign inbox delivery, supplier order dispatch, payments and rider updates use local simulations. Menu and guest-entered text retain their original language. The assistant matches dishes locally and validates the results. Provider credentials, production messaging and pilot readiness are separate from this build.
 - The local demo relies on seeded test credentials. Use it with sample data on localhost. A customer deployment would need a production identity and payment setup, a database design for tenant isolation, monitored backups and a review of the applicable tax and privacy requirements.
 
 ## Storefront image

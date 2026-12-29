@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, CircleAlert, Inbox, LoaderCircle, Utensils, X } from 'lucide-react';
+import { t } from './locale';
 
 export const money = (paisa, digits = 2) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: digits, maximumFractionDigits: digits }).format((paisa ?? 0) / 100);
 export const paisa = (value) => Math.round(Number(value) * 100);
@@ -20,21 +21,30 @@ export const statusLabel = {
 export const roleLabel = { owner: 'Owner', manager: 'Branch manager', waiter: 'Waiter', cashier: 'Cashier', kitchen: 'Kitchen staff', store: 'Store keeper', accountant: 'Accountant' };
 
 export async function api(path, body, key) {
-  const response = await fetch('/api/v1' + path, body === undefined ? { signal: AbortSignal.timeout(9000) } : {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) }, body: JSON.stringify(body),
+  const outlet = path.startsWith('/public/') ? new URLSearchParams(location.search).get('outlet')
+    : sessionStorage.getItem('dinely-outlet');
+  const headers = {
+    ...(outlet && !path.startsWith('/public/orders/') ? { 'X-Dinely-Outlet': outlet } : {}),
+    ...(path.startsWith('/public/guest') || path.includes('/approvals/') ? { 'X-Guest-Token': sessionStorage.getItem('dinely-guest') || '' } : {}),
+    ...(key ? { 'Idempotency-Key': key } : {}),
+  };
+  const timeout = path === '/public/assistant' ? 3000 : 9000;
+  const response = await fetch('/api/v1' + path, body === undefined ? { headers, signal: AbortSignal.timeout(timeout) } : {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
   });
   const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: response.status, data });
   return data;
 }
 
 export const Brand = () => <div className="brand"><span className="brand-icon"><Utensils size={21} strokeWidth={2.2}/></span><strong>Dine<span>ly</span></strong></div>;
-export const Chip = ({ status, children }) => <span className={'chip tone-' + status}><i/>{children || statusLabel[status] || status}</span>;
+export const Chip = ({ status, children }) => <span className={'chip tone-' + status}><i/>{t(children || statusLabel[status] || status)}</span>;
 export const Empty = ({ title, detail, icon: Icon = Inbox }) => <div className="empty"><Icon size={24}/><strong>{title}</strong>{detail && <span>{detail}</span>}</div>;
 export const Loading = ({ text = 'Loading…' }) => <div className="empty"><LoaderCircle className="spin" size={24}/><strong>{text}</strong></div>;
 export const Notice = ({ children }) => <div className="notice" role="status"><CircleAlert size={17}/><span>{children}</span></div>;
 export function Page({ title, description, actions, children }) {
-  return <><header className="page-heading"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="heading-actions">{actions}</div>}</header>{children}</>;
+  return <><header className="page-heading"><div><h1>{t(title)}</h1>{description && <p>{t(description)}</p>}</div>{actions && <div className="heading-actions">{actions}</div>}</header>{children}</>;
 }
 export function Search({ value, onChange, placeholder = 'Search…' }) {
   return <input className="search" aria-label={placeholder} type="search" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)}/>;
@@ -52,7 +62,19 @@ export function Modal({ title, children, close, subtitle }) {
     <div className="dialog-inner"><div className="panel-head"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={20}/></button></div>{children}</div>
   </dialog>;
 }
-export const Field = ({ label, children }) => <label className="field"><span>{label}</span>{children}</label>;
+export const Field = ({ label, children }) => <label className="field"><span>{t(label)}</span>{children}</label>;
+
+export function printTicket(event) {
+  const ticket = event.currentTarget.closest('article');
+  ticket.classList.add('print-ticket');
+  document.body.classList.add('print-ticket-mode');
+  try {
+    window.print();
+  } finally {
+    ticket.classList.remove('print-ticket');
+    document.body.classList.remove('print-ticket-mode');
+  }
+}
 export function Toast({ message, error, close }) {
   const content = <div className={'toast ' + (error ? 'toast-error' : '')} role={error ? 'alert' : 'status'}>
     {error ? <CircleAlert size={19}/> : <Check size={19}/>}<span>{message}</span>

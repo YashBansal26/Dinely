@@ -20,7 +20,7 @@ export function MenuManager({ state, act }) {
       event.preventDefault(); const data = new FormData(event.currentTarget);
       const input = Object.fromEntries(data);
       const recipe = Object.fromEntries(state.ingredientOptions.filter(({ id }) => Number(data.get('recipe-' + id)) > 0).map(({ id }) => [id, Number(data.get('recipe-' + id))]));
-      if (await act('/menu/publish', { id: dish.id, version: dish.version, spiceRequired: data.has('spiceRequired'), name: input.name, category: input.category, price: paisa(input.price), station: input.station, minutes: Number(input.minutes), veg: data.has('veg'), options: data.getAll('option'), allergen: input.allergen, recipe }, 'Menu published')) close();
+      if (await act('/menu/publish', { id: dish.id, version: dish.version, spiceRequired: data.has('spiceRequired'), name: input.name, category: input.category, price: paisa(input.price), station: input.station, minutes: Number(input.minutes), veg: data.has('veg'), options: data.getAll('option'), allergen: input.allergen, recipe, publishTo: data.getAll('publishTo') }, 'Menu published')) close();
     }}>
       <div className="form-cols"><Field label="Dish name"><input name="name" defaultValue={dish.name} required/></Field><Field label="Category"><input name="category" defaultValue={dish.category} list="dish-categories" required/><datalist id="dish-categories">{[...new Set(state.menu.map((entry) => entry.category))].map((name) => <option key={name} value={name}/>)}</datalist></Field></div>
       <div className="form-cols">{amountField('Price (₹)', 'price', dish.price ?? 0)}<Field label="Prep time (minutes)"><input name="minutes" type="number" min="1" max="90" defaultValue={dish.minutes ?? 8} required/></Field></div>
@@ -29,6 +29,7 @@ export function MenuManager({ state, act }) {
       <label className="check"><input type="checkbox" name="spiceRequired" defaultChecked={dish.spiceRequired}/> Require a spice level</label>
       <fieldset><legend>Available modifiers</legend>{Object.values(state.modifiers).map((option) => <label className="check" key={option.id}><input type="checkbox" name="option" value={option.id} defaultChecked={dish.options.includes(option.id)}/>{option.name}</label>)}</fieldset>
       <details open={Object.keys(dish.recipe).length > 0}><summary>Recipe per portion</summary><div className="form-cols recipe">{state.ingredientOptions.map((entry) => <Field key={entry.id} label={entry.name + ' (' + entry.unit + ')'}><input type="number" name={'recipe-' + entry.id} min="0" max="100000" defaultValue={dish.recipe[entry.id] ?? ''}/></Field>)}</div></details>
+      {!!state.menuTargets?.length && <fieldset><legend>Also publish to these outlets</legend>{state.menuTargets.map((outlet) => <label className="check" key={outlet.id}><input type="checkbox" name="publishTo" value={outlet.id}/>{outlet.name} · {outlet.area}</label>)}</fieldset>}
       <button className="btn primary">Publish dish</button>
     </form></Modal>}
   </Page>;

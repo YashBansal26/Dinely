@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 from contextlib import asynccontextmanager, contextmanager, suppress
+from datetime import datetime
 from hashlib import sha256
 from secrets import token_urlsafe
 from threading import Lock
@@ -9,18 +10,18 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import models as m, setting
+from . import advanced, assistant_access, commercial, delivery, loyalty, models as m, pooling, reservations, setting
 from .domain import (
-    SAMPLE_CSV, accepting_orders, active_items, audit, bill_preview, cancel_prepaid, check_date,
+    IST, SAMPLE_CSV, accepting_orders, active_items, audit, bill_preview, cancel_prepaid, check_date,
     day_report, expire_orders, india_day, item_shares, lookup, next_bill_number, recipe_cost,
     order_code, outlet_stock, priced_items, quote, reconcile, reduce_stock, refund_record, require,
-    split_total, suggest, table_name, ticket, uid,
+    send_service_order, split_total, suggest, table_name, ticket, uid,
 )
-from .store import HASHER, MODIFIERS, ROLES, ROOT, Store, now, verify
+from .store import BRANCH, HASHER, MODIFIERS, ROLES, ROOT, Store, now, verify
 from .partners import Partners
 
 RULES = {
@@ -90,9 +91,25 @@ def create_app(store=None, demo=None):
     partners = Partners(demo)
 
     def run_clock():
-        if any(order["status"] == "awaiting" and order["created"] + 300000 <= now() for order in store.read()["orders"]):
-            with store.write() as state:
-                expire_orders(state)
+        at = now()
+        root = store.read_root()
+        if any(pool["status"] == "planned" and at >= pool["expiresAt"]
+               for pool in root["deliveryPools"].values()):
+            with store.write(all_outlets=True) as current:
+                pooling.expire(current, at)
+        for branch in commercial.all_outlets(root):
+            due = any((order["status"] == "awaiting" and order["created"] + 300000 <= at)
+                      or delivery.needs_dispatch(order, at) for order in branch["orders"])
+            due = due or next(reservations.due_holds(branch, at), None) is not None
+            if due:
+                token = BRANCH.set(branch["outlet"]["id"])
+                try:
+                    with store.write() as state:
+                        expire_orders(state)
+                        delivery.dispatch(state, at)
+                        reservations.hold_reservations(state)
+                finally:
+                    BRANCH.reset(token)
 
     async def tick():
         while True:
@@ -129,7 +146,29 @@ def create_app(store=None, demo=None):
                     request.state.payload = fingerprint(json.dumps(await request.json(), sort_keys=True))
                 except (ValueError, UnicodeError):
                     return JSONResponse(dict(error="Invalid JSON request."), status_code=400)
-        response = await call_next(request)
+        branch = request.headers.get("x-dinely-outlet")
+        public_outlet = re.match(r"/api/(?:v1/)?public/outlets/([a-z0-9-]+)/", request.url.path)
+        if public_outlet:
+            branch = public_outlet[1]
+        agent_outlet = re.match(r"/api/(?:v1/)?agent/outlets/([a-z0-9-]+)/", request.url.path)
+        if agent_outlet:
+            branch = agent_outlet[1]
+        stream_path = re.fullmatch(r"/api/(?:v1/)?outlets/([a-z0-9-]+)/live-stream", request.url.path)
+        if stream_path:
+            branch = stream_path[1]
+        order_path = re.match(r"/api/(?:v1/)?public/orders/([^/]+)", request.url.path)
+        if branch or order_path:
+            root = await asyncio.to_thread(store.read_root)
+            if order_path and not branch:
+                branch = next((row["outlet"]["id"] for row in root["branches"].values()
+                               if any(order.get("tracking") == order_path[1] for order in row["orders"])), None)
+            if branch and branch != root["outlet"]["id"] and branch not in root["branches"]:
+                return JSONResponse(dict(error="Outlet not found."), status_code=404)
+        token = BRANCH.set(branch)
+        try:
+            response = await call_next(request)
+        finally:
+            BRANCH.reset(token)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Frame-Options"] = "DENY"
@@ -147,14 +186,14 @@ def create_app(store=None, demo=None):
         location = ".".join(map(str, issue["loc"][1:])) or "the request"
         return JSONResponse(dict(error=f"Check {location}. {issue['msg']}"), status_code=422)
 
-    def throttle(request, key, limit, period, *, increment=True):
+    def throttle(request, key, limit, period, *, increment=True, by_client=True):
         current = now()
         with attempt_lock:
             if len(attempts) > 1000:
                 for entry in tuple(attempts):
                     if attempts[entry][1] <= current:
                         attempts.pop(entry)
-            scope = (request.client.host, key)
+            scope = (request.client.host if by_client else None, key)
             count, expiry = attempts.get(scope, (0, 0))
             if expiry <= current:
                 count, expiry = 0, current + period
@@ -164,11 +203,24 @@ def create_app(store=None, demo=None):
             if increment:
                 attempts[scope] = count + 1, expiry
 
+    def assigned(state, user):
+        if not user or not user["active"]:
+            return None
+        outlet = state["outlet"]["id"]
+        if user["role"] == "owner":
+            return dict(user, outletId=outlet)
+        today = datetime.fromtimestamp(now() / 1000, IST).weekday()
+        grant = next((row for row in state["assignments"] if row["staff"] == user["id"] and row["outlet"] == outlet), None)
+        if grant:
+            if today in grant["days"] and (grant["endsAt"] is None or grant["endsAt"] > now()):
+                return dict(user, role=grant["role"], outletId=outlet)
+            return None
+        return user if user["outletId"] == outlet else None
+
     def check_login(request, state, email, value, field, duration):
         key = field + ":" + email.lower()
         throttle(request, key, 5, duration, increment=False)
-        user = next((entry for entry in state["staff"] if entry["email"] == email.lower()
-                     and entry["active"] and entry["outletId"] == state["outlet"]["id"]), None)
+        user = assigned(state, next((entry for entry in state["staff"] if entry["email"] == email.lower()), None))
         if not user or not verify(user[field], value):
             throttle(request, key, 5, duration)
             raise HTTPException(401, "Invalid sign-in details.")
@@ -184,15 +236,16 @@ def create_app(store=None, demo=None):
         session = next((item for item in state["sessions"] if item["id"] == identifier and item["expires"] > now()), None)
         if not session:
             return None
-        if session.get("device") and not any(device["active"] and device["id"] == session["device"] for device in state["devices"]):
+        if session.get("device") and not any(device["active"] and device["id"] == session["device"]
+                                             and device["outletId"] == state["outlet"]["id"] for device in state["devices"]):
             return None
-        return next((user for user in state["staff"] if user["id"] == session["userId"] and user["active"] and user["outletId"] == state["outlet"]["id"]), None)
+        return assigned(state, next((user for user in state["staff"] if user["id"] == session["userId"]), None))
 
-    def permit(state, request, scope=None):
+    def permit(state, request, scope=None, check_query=True):
         user = session_user(state, request)
         require(user, 401, "Sign in to continue.")
         requested = request.query_params.get("outlet") or request.query_params.get("outlet_id")
-        require(not requested or requested == user["outletId"], 404, "Outlet not found.")
+        require(not check_query or not requested or requested == user["outletId"], 404, "Outlet not found.")
         require(scope is None or user["role"] in RULES[scope], 403, "Your role does not allow this action.")
         return user
 
@@ -215,9 +268,9 @@ def create_app(store=None, demo=None):
         if not pin:
             return False
         throttle(request, "approval", 5, 300000, increment=False)
-        for manager in state["staff"]:
-            if (manager["active"] and manager["outletId"] == state["outlet"]["id"]
-                    and manager["role"] in ("owner", "manager") and verify(manager["pinHash"], pin)):
+        for entry in state["staff"]:
+            manager = assigned(state, entry)
+            if manager and manager["role"] in ("owner", "manager") and verify(manager["pinHash"], pin):
                 return manager["name"]
         throttle(request, "approval", 5, 300000)
         return False
@@ -265,6 +318,32 @@ def create_app(store=None, demo=None):
         require(first - 1 <= after <= state["revision"], 410, "Reload the full outlet state.")
         return dict(last_seq=state["revision"], events=[event for event in events if event["seq"] > after])
 
+    @api.get("/outlets/{outlet_id}/live-stream")
+    async def live_stream(outlet_id: str, request: Request):
+        state = await asyncio.to_thread(store.read)
+        user = permit(state, request)
+        require(outlet_id == user["outletId"] and user["role"] in RULES["kitchen"] | RULES["floor"],
+                403, "Live service is unavailable for this role.")
+
+        async def updates():
+            previous = None
+            last_sent = 0
+            while not await request.is_disconnected():
+                snapshot = await asyncio.to_thread(store.read)
+                current_user = session_user(snapshot, request)
+                if not current_user or current_user["role"] != user["role"]:
+                    yield 'event: session-ended\ndata: {}\n\n'
+                    break
+                revision = snapshot["revision"]
+                if revision != previous or now() - last_sent >= 12000:
+                    yield f"data: {revision}\n\n"
+                    previous = revision
+                    last_sent = now()
+                await asyncio.sleep(0.15)
+
+        return StreamingResponse(updates(), media_type="text/event-stream",
+                                 headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
+
     @api.get("/bills/{bill_id}")
     @api.get("/outlets/{outlet_id}/bills/{bill_id}")
     def bill_details(bill_id: str, request: Request, outlet_id: str | None = None):
@@ -297,8 +376,8 @@ def create_app(store=None, demo=None):
     def demo_login(input: m.Demo, request: Request, response: Response):
         require(demo and request.client.host in IP_LOCAL, 404, "Demo sign-in is unavailable.")
         with store.write() as state:
-            user = lookup(state["staff"], input.role, "Demo role not found.")
-            require(user["active"], 403, "This demo role has been disabled.")
+            user = assigned(state, lookup(state["staff"], input.role, "Demo role not found."))
+            require(user, 403, "This role has no active assignment at this outlet.")
             return start_session(state, request, response, user)
 
     @api.post("/auth/login")
@@ -311,7 +390,8 @@ def create_app(store=None, demo=None):
     def pin_login(input: m.PinLogin, request: Request, response: Response):
         with store.write() as state:
             token = fingerprint(request.cookies.get("dd_device", ""))
-            device = next((entry for entry in state["devices"] if entry["id"] == token and entry["active"]), None)
+            device = next((entry for entry in state["devices"] if entry["id"] == token and entry["active"]
+                           and entry["outletId"] == state["outlet"]["id"]), None)
             require(device, 403, "This browser is not a registered staff device.")
             user = check_login(request, state, input.email, input.pin, "pinHash", 300000)
             return start_session(state, request, response, user, device["id"])
@@ -337,7 +417,8 @@ def create_app(store=None, demo=None):
         orders = [order for order in state["orders"] if order["outletId"] == user["outletId"]]
         if has("floor"):
             events = {"ready", "billing", "reservation", "order", "table"}
-            view.update(floor=state["floor"], reservations=state["reservations"], activity=[entry for entry in state["audit"] if entry["kind"] in events][:12])
+            bookings = [select_fields(row, "id tableId tableIds name party status startAt endAt time") for row in state["reservations"]]
+            view.update(floor=state["floor"], reservations=bookings, activity=[entry for entry in state["audit"] if entry["kind"] in events][:12])
         if has("orders"):
             waiter = user["role"] == "waiter"
             view.update(orders=[safe_order(order, waiter) for order in orders if not waiter or
@@ -351,6 +432,9 @@ def create_app(store=None, demo=None):
         if has("menu"):
             view.update(menu=[dict(dish, unitCost=recipe_cost(state, dish)) for dish in state["menu"]],
                         modifiers=MODIFIERS, ingredientOptions=[select_fields(item, "id name unit") for item in state["ingredients"]])
+            if user["role"] == "owner":
+                view["menuTargets"] = [commercial.outlet_summary(row) for key, row in state["branches"].items()
+                                       if key != state["outlet"]["id"]]
         if has("stock"):
             view["stock"] = outlet_stock(state)
         if has("refunds"):
@@ -371,7 +455,12 @@ def create_app(store=None, demo=None):
             view["bills"] = [bill for bill in state["bills"] if bill["outletId"] == user["outletId"]]
         if has("settings"):
             device = fingerprint(request.cookies.get("dd_device", ""))
-            view.update(staff=list(map(profile, state["staff"])), devices=[dict(entry, current=entry["id"] == device) for entry in state["devices"]], audit=state["audit"][:100])
+            staff = state["staff"] if user["role"] == "owner" else [entry for entry in state["staff"] if assigned(state, entry)]
+            view.update(staff=list(map(profile, staff)), devices=[dict(entry, current=entry["id"] == device)
+                        for entry in state["devices"] if entry["outletId"] == state["outlet"]["id"]], audit=state["audit"][:100])
+        if has("pay"):
+            view["deliveries"] = [dict(id=order["id"], number=order["number"], **order["deliveryJob"])
+                                  for order in orders if order.get("deliveryJob")]
         return view
 
     @api.post("/tables/{table_id}/action")
@@ -379,17 +468,33 @@ def create_app(store=None, demo=None):
         with change(request, "floor") as (state, user):
             table = get_table(state, table_id)
             status = table["status"]
-            reservations = [entry for entry in state["reservations"] if entry["tableId"] == table_id and entry["status"] == "held"]
+            bookings = [entry for entry in state["reservations"]
+                        if table_id in entry.get("tableIds", [entry["tableId"]]) and entry["status"] == "held"]
             detail = ""
             if input.action == "seat":
-                require(status in ("free", "held") and input.party and input.party <= table["seats"], 409, "Choose a table with enough seats.")
+                joined = bookings[0].get("tableIds", [table_id]) if bookings else [table_id]
+                require(not bookings or bookings[0]["tableId"] == table_id, 409, "Seat the party from the first joined table.")
+                capacity = sum(get_table(state, key)["seats"] for key in joined)
+                require(status in ("free", "held") and input.party and input.party <= capacity, 409, "Choose a table with enough seats.")
+                if status == "free":
+                    end = now() + reservations.duration(input.party)
+                    require(not any(row["status"] == "confirmed" and row["startAt"] < end and table_id in row["tableIds"]
+                                    for row in state["reservations"]), 409, "Another reservation begins before this seating would finish.")
                 table.update(status="seated", party=input.party)
-                for entry in reservations:
+                if len(joined) > 1:
+                    table["joined"] = joined[1:]
+                    for key in joined[1:]:
+                        get_table(state, key).update(status="seated", party=0, joinedTo=table_id)
+                for entry in bookings:
                     entry["status"] = "seated"
                 detail = f"{input.party} guests"
             elif input.action == "clean":
                 require(status == "cleaning", 409, "This table is not awaiting cleaning.")
                 table.update(status="free", party=0, orderId=None)
+                for key in table.pop("joined", []):
+                    child = get_table(state, key)
+                    child.pop("joinedTo", None)
+                    child.update(status="free", since=now())
             elif input.action == "bill":
                 require(table["orderId"] and status in ("seated", "ready", "billing"), 409, "This table has no order to bill.")
                 table["status"] = "billing"
@@ -397,11 +502,14 @@ def create_app(store=None, demo=None):
             elif input.action == "release":
                 require(status == "held", 409, "Only a held table can be released.")
                 table["status"] = "free"
-                for entry in reservations:
+                for entry in bookings:
                     entry["status"] = "cancelled"
+                    for key in entry.get("tableIds", []):
+                        get_table(state, key).update(status="free", since=now())
             else:
                 target = get_table(state, input.target)
-                require(status == "seated" and target["status"] == "free" and target["seats"] >= table["party"], 409, "Choose an available table with enough seats.")
+                require(status == "seated" and not table.get("joined") and not table.get("joinedTo")
+                        and target["status"] == "free" and target["seats"] >= table["party"], 409, "Choose an available table with enough seats.")
                 target.update(status=status, orderId=table["orderId"], party=table["party"], since=now())
                 if table["orderId"]:
                     get_order(state, table["orderId"])["tableId"] = target["id"]
@@ -426,36 +534,7 @@ def create_app(store=None, demo=None):
     def send_order(input: m.OrderInput, request: Request):
         with change(request, "orders") as (state, user):
             def send():
-                table = get_table(state, input.tableId) if input.channel == "dine-in" else None
-                if table:
-                    require(input.orderId is None or input.orderId == table["orderId"], 409, "Table order changed. Check the current party.")
-                    require(input.tableSince is None or input.tableSince == table["since"], 409, "Table changed. Check the current party.")
-                existing = table["orderId"] if table else input.orderId
-                order = get_order(state, existing) if existing else None
-                items = priced_items(state, input.items, order)
-                if order:
-                    require(order["channel"] == input.channel and order["tableId"] == input.tableId, 409, "This order belongs to another table or channel.")
-                    require(not order.get("billing") and not order.get("billId"), 409, "The order is locked for billing.")
-                require(not table or table["status"] in ("seated", "ready"), 409, "Seat the table before sending an order.")
-                if not order:
-                    order = dict(id=uid(), number=state["nextOrder"], tableId=table["id"] if table else None, channel=input.channel,
-                                 items=[], status="open", alert="", created=now(), payments=[], outletId=user["outletId"],
-                                 taxBps=state["outlet"]["taxBps"], menuSnapshot={dish["id"]: dish for dish in state["menu"]})
-                    state["nextOrder"] += 1
-                    state["orders"].append(order)
-                    if table:
-                        table["orderId"] = order["id"]
-                if input.alert and input.alert != order["alert"]:
-                    order["alert"] = input.alert
-                    for item in order["items"]:
-                        if item["status"] in ("queued", "blocked"):
-                            item["acknowledged"] = False
-                result = ticket(state, order, items)
-                if table:
-                    table["status"] = "seated"
-                audit(state, user["name"], f"KOT-{result['kot']} sent to kitchen", table_name(table["id"]) if table else order_code(order), "order",
-                      kot_no=f"KOT-{result['kot']}", channel=order["channel"])
-                return dict(result, orderId=order["id"])
+                return send_service_order(state, input, user["name"])
 
             return idem(state, request, user["id"], send)
 
@@ -502,7 +581,9 @@ def create_app(store=None, demo=None):
                 require(order["status"] == "awaiting" and now() - order["created"] < 300000, 409, "This order is no longer waiting for acceptance.")
                 items, order["items"] = order["items"], []
                 order["promisedAt"] = now() + 60000 * input.minutes
-                ticket(state, order, items)
+                planned = ticket(state, order, items)
+                delivery.plan(order, planned["readyAt"])
+                delivery.dispatch(state, now())
                 reduce_stock(state, order)
             elif action in ("picked-up", "delivered", "collected"):
                 require(request.client.host in IP_LOCAL, 403, "Simulation is local only.")
@@ -556,8 +637,28 @@ def create_app(store=None, demo=None):
         permit(state, request, "pay")
         order = get_order(state, order_id)
         require(order["channel"] != "direct", 409, "Direct orders are already prepaid.")
-        totals = bill_preview(order, input, state["outlet"])
+        totals, _ = loyalty_quote(state, order, input)
         return dict(totals, shares=split_total(totals["total"], input.shares), byItem=item_shares(order["items"], totals))
+
+    @api.post("/deliveries/{order_id}/simulate")
+    def simulate_rider(order_id: str, input: m.RiderUpdate, request: Request):
+        with change(request, "pay") as (state, user):
+            require(demo and request.client.host in IP_LOCAL, 403, "Simulation is local only.")
+            order = get_order(state, order_id)
+            job = order.get("deliveryJob")
+            require(job and job["attempts"], 409, "Wait for a rider request.")
+            return partners.simulate(state, "delivery", user["name"], order_id=order_id,
+                                     status=input.status, reference=job["attempts"][-1]["reference"])
+
+    def loyalty_quote(state, order, input):
+        guest = None
+        if not order.get("billing") and input.guestId:
+            guest = loyalty.find_guest(state, input.guestId)
+        if not order.get("billing") and input.loyaltyPoints:
+            require(guest and loyalty.available(state, guest) >= input.loyaltyPoints, 422, "The guest does not have enough points.")
+            require(not input.discount and input.discountBps is None, 422, "Use a loyalty benefit or a manual discount.")
+            input = input.model_copy(update={"discount": input.loyaltyPoints * 50})
+        return bill_preview(order, input, state["outlet"]), guest
 
     @api.post("/billing/{order_id}/payment")
     def payment(order_id: str, input: m.Payment, request: Request):
@@ -566,8 +667,9 @@ def create_app(store=None, demo=None):
                 order = get_order(state, order_id)
                 require(order["channel"] != "direct" and not order.get("billId") and active_items(order["items"]), 409, "This order cannot take a payment.")
                 billing = order.get("billing")
-                totals = bill_preview(order, input, state["outlet"])
-                require(billing or not totals["discount"] or input.reason, 422, "Enter a discount reason.")
+                totals, guest = loyalty_quote(state, order, input)
+                reason = "Loyalty benefit" if input.loyaltyPoints and not billing else input.reason
+                require(billing or not totals["discount"] or reason, 422, "Enter a discount reason.")
                 approved_by = None
                 if not billing and totals["discount"] * 10 > totals["subtotal"]:
                     approved_by = manager_approval(state, input.pin, request)
@@ -589,9 +691,12 @@ def create_app(store=None, demo=None):
                 tendered = input.amount if input.tendered is None else input.tendered
                 require(input.method != "cash" or tendered >= input.amount, 422, "Cash tendered is less than the payment amount.")
                 if not billing:
-                    order["billing"] = dict(totals=totals, reason=input.reason, gstin=input.gstin, approvedBy=approved_by)
+                    order["billing"] = dict(totals=totals, reason=reason, gstin=input.gstin, approvedBy=approved_by)
+                    if guest:
+                        order["billing"]["guestId"] = guest["id"]
+                        loyalty.reserve(state, order, guest, input.loyaltyPoints)
                     if totals["discount"]:
-                        audit(state, user["name"], f"{order_code(order)} discount", f"{input.reason} · Approved by {approved_by or user['name']}")
+                        audit(state, user["name"], f"{order_code(order)} discount", f"{reason} · Approved by {approved_by or user['name']}")
                 entry = dict(id=uid(), method=input.method, amount=input.amount, itemIds=input.itemIds, change=tendered - input.amount if input.method == "cash" else 0,
                              status="confirmed" if input.method == "cash" else "pending", at=now())
                 order["payments"].append(entry)
@@ -629,9 +734,13 @@ def create_app(store=None, demo=None):
                         orderId=order_id, **select_fields(order, "channel tableId items"), **totals, payments=payments, status="paid", created=now())
             state["bills"].append(bill)
             order.update(status="paid", billId=bill["id"])
+            loyalty.finalize_points(state, order, totals["taxable"])
             reduce_stock(state, order)
             if order["tableId"]:
                 get_table(state, order["tableId"]).update(status="cleaning", since=now())
+                for row in state["reservations"]:
+                    if row["tableId"] == order["tableId"] and row["status"] == "seated":
+                        row["status"] = "completed"
             audit(state, user["name"], f"{bill['number']} paid", "Bill finalized", "billing")
             return bill
 
@@ -649,15 +758,28 @@ def create_app(store=None, demo=None):
             require(input.recipe.keys() <= {entry["id"] for entry in state["ingredients"]}, 422, "Recipe uses an unknown ingredient.")
             require(not input.spiceRequired or {"less-spicy", "medium", "extra-spicy"}.intersection(input.options),
                     422, "Add a spice choice before requiring one.")
-            fields = input.model_dump(exclude={"id", "version"})
+            fields = input.model_dump(exclude={"id", "version", "publishTo"})
             fields["publishedAt"] = now()
+            require(not input.publishTo or user["role"] == "owner", 403, "Only the owner can publish to other outlets.")
+            require(set(input.publishTo) <= set(state["branches"]), 422, "Choose existing target outlets.")
             if input.id:
                 dish = lookup(state["menu"], input.id, "Dish not found.")
                 require(input.version in (None, dish["version"]), 409, f"Menu version {dish['version']} was published. Reopen the dish to review changes.")
                 state["menuHistory"].append(dict(dish))
                 dish.update(fields, version=dish["version"] + 1)
             else:
-                state["menu"].append(dict(**fields, id=uid(), version=1, soldOut=False))
+                dish = dict(**fields, id=uid(), version=1, soldOut=False)
+                state["menu"].append(dish)
+            for target in sorted(set(input.publishTo) - {state["outlet"]["id"]}):
+                branch = state["branches"][target]
+                require(input.recipe.keys() <= {entry["id"] for entry in branch["ingredients"]}, 422, "A target outlet is missing a recipe ingredient.")
+                copy = next((entry for entry in branch["menu"] if entry["id"] == dish["id"]), None)
+                if copy is None:
+                    branch["menu"].append(dict(dish, soldOut=False, version=1))
+                else:
+                    branch["menuHistory"].append(dict(copy))
+                    copy.update(fields, version=copy["version"] + 1)
+                audit(branch, user["name"], f"{input.name} published", "Updated from the central menu")
             audit(state, user["name"], f"{input.name} published", "Price and recipe snapshot updated")
             return {"ok": True}
 
@@ -686,12 +808,17 @@ def create_app(store=None, demo=None):
             return {"ok": True}
 
     @api.get("/public/menu")
+    @api.get("/public/outlets/{slug}/menu")
     def public_menu():
         state = store.read()
-        return dict(outlet=dict(state["outlet"], direct=accepting_orders(state["outlet"])),
+        outlet = {key: value for key, value in state["outlet"].items() if key != "pooling"}
+        config = state["outlet"].get("pooling") or {}
+        return dict(outlet=dict(outlet, direct=accepting_orders(outlet)),
+                    poolZones=config["zones"] if config.get("enabled") else [],
                     menu=list(map(safe_menu, state["menu"])), modifiers=MODIFIERS)
 
     @api.post("/public/quote")
+    @api.post("/public/outlets/{slug}/quote")
     def public_quote(input: m.DirectQuote):
         amounts = quote(store.read(), input)
         amounts.pop("items")
@@ -705,6 +832,7 @@ def create_app(store=None, demo=None):
         return amounts
 
     @api.post("/public/assistant", response_model=m.Suggestion)
+    @api.post("/public/outlets/{slug}/assistant", response_model=m.Suggestion)
     def public_assistant(input: m.AssistantText, request: Request):
         throttle(request, "assistant", 10, 60000)
         state = store.read()
@@ -716,23 +844,38 @@ def create_app(store=None, demo=None):
             raise HTTPException(503, "Could not validate a suggestion. Choose dishes from the menu.") from error
 
     @api.post("/public/orders")
+    @api.post("/public/outlets/{slug}/orders")
     def checkout(input: m.Checkout, request: Request):
+        require(not request.headers.get("authorization"), 403, "Checkout requires the diner on the restaurant page.")
         throttle(request, "checkout", 30, 60000)
         with store.write() as state:
             def place():
                 require(input.fulfilment == "pickup" or len(input.address) >= 5, 422, "Enter an address for delivery.")
                 amounts = quote(state, input)
                 require(input.total == amounts["total"], 409, "The total changed. Review your cart and try again.")
+                if input.approvalId:
+                    assistant_access.verify_checkout(state, input, amounts)
+                config = state["outlet"].get("pooling") or {}
+                if input.poolZone:
+                    require(input.fulfilment == "delivery" and config.get("enabled") and input.poolZone in config["zones"],
+                            422, "Shared delivery is unavailable in this area.")
                 reference = token_urlsafe(24)
                 paid = dict(id=uid(), amount=amounts["total"], method="online", status="confirmed", at=now())
                 order = dict(id=uid(), number=state["nextOrder"], outletId=state["outlet"]["id"], tableId=None,
                              channel="direct", status="awaiting", created=now(), fulfilment=input.fulfilment,
                              quote=amounts, items=amounts["items"], payments=[paid], tracking=reference, alert="")
+                if input.poolZone:
+                    order["poolZone"] = input.poolZone
+                if input.guestToken:
+                    guest = loyalty.verified_guest(state, input.guestToken)
+                    require(loyalty.consent(guest, "points"), 422, "Enable points consent before attaching your guest account.")
+                    order["guestId"] = guest["id"]
                 state["orders"].append(order)
                 state["nextOrder"] += 1
                 audit(state, "Direct checkout", f"{order_code(order)} placed", "Prepaid online order awaiting acceptance", "order")
                 return dict(tracking=reference, order=public_order(state, order))
-            return idem(state, request, "public", place)
+            scope = "approval:" + assistant_access.digest(input.approvalToken) if input.approvalId else "public"
+            return idem(state, request, scope, place)
 
     @api.get("/public/orders/{tracking}")
     def track(tracking: str):
@@ -781,6 +924,7 @@ def create_app(store=None, demo=None):
             entry = lookup(state["refunds"], reference, "Refund not found.", key="ref")
             if entry["status"] == "started":
                 entry["status"] = "completed"
+                loyalty.reverse_refund(state, get_order(state, entry["orderId"]), entry)
                 audit(state, user["name"], f"{reference} completed", "Simulated payment partner confirmation", "billing")
             return entry
 
@@ -860,6 +1004,9 @@ def create_app(store=None, demo=None):
         with change(request, "settings") as (state, user):
             staff = lookup(state["staff"], staff_id, "Staff member not found.")
             require(user["role"] == "owner" or staff["role"] not in ("owner", "manager"), 403, "Only the owner can manage this account.")
+            require(user["role"] == "owner" or staff["outletId"] == user["outletId"], 404, "Staff member not found.")
+            require(user["role"] == "owner" or not any(row["staff"] == staff_id and row["outlet"] != user["outletId"]
+                    for row in state["assignments"]), 403, "Ask the owner to manage a staff member with another outlet assignment.")
             if input.action == "end":
                 require(staff["role"] != "owner" or not staff["active"] or sum(entry["role"] == "owner" and entry["active"] for entry in state["staff"]) > 1, 409, "At least one owner must remain active.")
                 staff["active"] = False
@@ -877,7 +1024,7 @@ def create_app(store=None, demo=None):
             for device in state["devices"]:
                 if device["id"] == prior:
                     device["active"] = False
-            state["devices"].append(dict(id=fingerprint(token), name=input.name, at=now(), active=True))
+            state["devices"].append(dict(id=fingerprint(token), name=input.name, at=now(), active=True, outletId=user["outletId"]))
             response.set_cookie("dd_device", token, max_age=31536000, secure=request.url.scheme == "https", **COOKIE)
             audit(state, user["name"], "Device registered", input.name)
             return {"ok": True}
@@ -886,11 +1033,14 @@ def create_app(store=None, demo=None):
     def block_device(device_id: str, request: Request):
         with change(request, "settings") as (state, user):
             device = lookup(state["devices"], device_id, "Device not found.")
+            require(device["outletId"] == user["outletId"], 404, "Device not found.")
             device["active"] = False
             state["sessions"] = [entry for entry in state["sessions"] if entry.get("device") != device_id]
             audit(state, user["name"], "Device blocked", device["name"])
             return {"ok": True}
 
+    commercial.register(api, store, permit, change, throttle, idem, lambda request: demo and request.client.host in IP_LOCAL)
+    advanced.register(api, store, permit, change, throttle, idem, partners, lambda request: demo and request.client.host in IP_LOCAL)
     app.include_router(api, prefix="/api/v1")
     app.include_router(api, prefix="/api", include_in_schema=False)
 

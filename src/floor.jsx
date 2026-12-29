@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Armchair, ArrowRight, CalendarDays, ChefHat, Clock3, LayoutGrid, List, Plus, ReceiptText, Sparkles, Users, Utensils, ArrowRightLeft, Check } from 'lucide-react';
 import { Chip, Empty, Field, Modal, Page, Segments, elapsed, statusLabel, tableName, dateLabel } from './ui';
+import { t } from './locale';
+import { TableQR } from './advanced';
 
 const states = ['free', 'seated', 'held', 'ready', 'billing', 'cleaning'];
 const floorIcons = { free: Armchair, seated: Utensils, ready: ChefHat, held: CalendarDays, billing: ReceiptText, cleaning: Sparkles };
@@ -8,12 +10,12 @@ const metricConfig = [
   ['Tables', LayoutGrid, 'neutral'], ['Occupied', Users, 'seated'], ['Ready to serve', ChefHat, 'ready'], ['Awaiting payment', ReceiptText, 'billing'],
 ];
 
-function ServiceRail({ state, setDialog }) {
-  const reservations = state.reservations.filter((entry) => entry.status === 'held');
+function ServiceRail({ state, setDialog, navigate }) {
+  const reservations = state.reservations.filter((entry) => ['held', 'confirmed'].includes(entry.status));
   return <aside className="service-rail">
-    <section className="panel"><div className="panel-head"><div className="panel-title"><CalendarDays size={18}/><h2>Reservations</h2></div><button className="icon-btn" aria-label="New reservation" onClick={() => setDialog({ type: 'reservation' })}><Plus size={18}/></button></div>
+    <section className="panel"><div className="panel-head"><div className="panel-title"><CalendarDays size={18}/><h2>{t('Reservations')}</h2></div><button className="icon-btn" aria-label="New reservation" onClick={() => navigate('reservations')}><Plus size={18}/></button></div>
       {reservations.length ? <div className="reservation-list">{reservations.map((entry) => <button className="reservation-row" key={entry.id} onClick={() => setDialog({ type: 'table', id: entry.tableId })}>
-        <span className="reservation-time">{entry.time}</span><span><strong>{entry.name}</strong><small>{entry.party} guests · {tableName(entry.tableId)}</small></span><ArrowRight size={15}/>
+        <span className="reservation-time">{entry.time}</span><span><strong>{entry.name}</strong><small>{entry.party} guests · {tableName(entry.tableId)}{entry.startAt && Date.now() > entry.startAt + 900000 ? ' · Late arrival' : ''}</small></span><ArrowRight size={15}/>
       </button>)}</div> : <Empty title="No reservations"/>}
     </section>
     <section className="panel"><div className="panel-head"><div className="panel-title"><Clock3 size={18}/><h2>Service activity</h2></div></div>
@@ -37,6 +39,7 @@ export function Floor({ state, act, navigate, canPay }) {
   const metrics = [[floor.length, floor.filter(({ status }) => status === 'free').length + ' available now'], [occupied.length, occupied.reduce((sum, table) => sum + table.party, 0) + ' guests seated'], [floor.filter(({ status }) => status === 'ready').length, 'At the kitchen pass'], [floor.filter(({ status }) => status === 'billing').length, 'Bills to settle']];
   const table = dialog?.id && floor.find((entry) => entry.id === dialog.id);
   const reserver = state.reservations.find((entry) => entry.tableId === table?.id && entry.status === 'held');
+  const capacity = reserver?.tableIds?.reduce((sum, id) => sum + (floor.find((row) => row.id === id)?.seats ?? 0), 0) ?? table?.seats;
   const close = () => setDialog(null);
 
   async function tableAction(action, rest = {}, next) {
@@ -44,7 +47,7 @@ export function Floor({ state, act, navigate, canPay }) {
     if (result) { close(); if (next) navigate(next); }
   }
 
-  return <Page title="Floor plan" description={state.outlet.name + ' · ' + dateLabel.format(new Date())} actions={<button className="btn primary" onClick={() => setDialog({ type: 'reservation' })}><Plus size={18}/> New reservation</button>}>
+  return <Page title="Floor plan" description={state.outlet.name + ' · ' + dateLabel.format(new Date())} actions={<button className="btn primary" onClick={() => navigate('reservations')}><Plus size={18}/> New reservation</button>}>
     <div className="metrics">{metricConfig.map(([label, Icon, tone], index) => <article key={label} className="metric panel"><div><span>{label}</span><strong>{metrics[index][0]}</strong><small>{metrics[index][1]}</small></div><span className={'metric-icon tone-' + tone}><Icon size={22}/></span></article>)}</div>
     <div className="floor-layout">
       <section className="panel floor-panel">
@@ -66,32 +69,29 @@ export function Floor({ state, act, navigate, canPay }) {
         </div>
         <div className="legend">{states.map((status) => <span key={status} className={'tone-' + status}><i/>{statusLabel[status]}</span>)}</div>
       </section>
-      <ServiceRail state={state} setDialog={setDialog}/>
+      <ServiceRail state={state} setDialog={setDialog} navigate={navigate}/>
     </div>
     {table && dialog.type === 'table' && <Modal title={tableName(table.id)} subtitle={table.section + ' · ' + table.seats + ' seats'} close={close}>
       <div className="table-dialog-info"><Chip status={table.status}/>{reserver && <span>{reserver.name} · {reserver.party} guests at {reserver.time}</span>}</div>
       {['free', 'held'].includes(table.status) ? <form className="stack" onSubmit={(event) => {
         event.preventDefault(); tableAction('seat', { party: Number(new FormData(event.currentTarget).get('party')) }, 'orders/table/' + table.id);
-      }}><Field label="Guests"><input name="party" type="number" min="1" max={table.seats} defaultValue={reserver?.party || Math.min(2, table.seats)} required/></Field>
-        <div className="dialog-actions">{reserver && <button type="button" className="btn" onClick={() => tableAction('release')}>Release reservation</button>}<button className="btn primary"><Users size={16}/> Seat guests</button></div>
+      }}><Field label="Guests"><input name="party" type="number" min="1" max={capacity} defaultValue={reserver?.party || Math.min(2, table.seats)} required/></Field>
+        <div className="dialog-actions">{reserver && <button type="button" className="btn" onClick={() => tableAction('release')}>Release reservation</button>}<button className="btn primary"><Users size={16}/> {t('Seat guests')}</button></div>
       </form> : table.status === 'cleaning' ? <button className="btn primary" onClick={() => tableAction('clean')}><Check size={17}/> Mark cleaned</button> : <div className="stack">
         <div className="dialog-actions wrap">
           {table.status !== 'billing' && <button className="btn primary" onClick={() => { close(); navigate('orders/table/' + table.id); }}><Utensils size={16}/> Open order</button>}
-          {!!table.orderId && <button className="btn" onClick={() => tableAction('bill', {}, canPay ? 'billing/' + table.orderId : undefined)}><ReceiptText size={16}/>{canPay ? 'Open bill' : 'Request bill'}</button>}
-          {table.status === 'ready' && <button className="btn" onClick={async () => { if (await act('/orders/' + table.orderId + '/serve', {}, 'Marked as served')) close(); }}>Mark served</button>}
+          {!!table.orderId && <button className="btn" onClick={() => tableAction('bill', {}, canPay ? 'billing/' + table.orderId : undefined)}><ReceiptText size={16}/>{t(canPay ? 'Open bill' : 'Request bill')}</button>}
+          {table.status === 'ready' && <button className="btn" onClick={async () => { if (await act('/orders/' + table.orderId + '/serve', {}, 'Marked as served')) close(); }}>{t('Mark served')}</button>}
           {table.status === 'seated' && <button className="btn" onClick={() => setDialog({ type: 'move', id: table.id })}><ArrowRightLeft size={15}/> Move</button>}
+          {['ready', 'seated'].includes(table.status) && !table.joinedTo && <button className="btn" onClick={() =>
+            setDialog({ type: 'qr', id: table.id })}>Table QR ordering</button>}
         </div>
       </div>}
     </Modal>}
+    {table && dialog.type === 'qr' && <TableQR tableId={table.id} act={act} close={close}/>}
     {table && dialog.type === 'move' && <Modal title={'Move ' + tableName(table.id)} close={close}><form className="stack" onSubmit={(event) => {
       event.preventDefault(); tableAction('move', { target: Number(new FormData(event.currentTarget).get('target')) });
     }}><Field label="Available table"><select name="target" required><option value="">Choose a table</option>{floor.filter((item) => item.status === 'free' && item.seats >= table.party).map((item) => <option value={item.id} key={item.id}>{tableName(item.id)} · {item.section}</option>)}</select></Field><button className="btn primary">Move guests</button></form></Modal>}
-    {dialog?.type === 'reservation' && <Modal title="New reservation" close={close}><form className="stack" onSubmit={async (event) => {
-      event.preventDefault(); const values = Object.fromEntries(new FormData(event.currentTarget)); if (await act('/reservations', { ...values, tableId: Number(values.tableId), party: Number(values.party) }, 'Reservation added')) close();
-    }}><Field label="Guest or party name"><input name="name" required maxLength={80} placeholder="Guest name"/></Field>
-      <div className="form-cols"><Field label="Guests"><input name="party" type="number" min="1" max="20" defaultValue="2" required/></Field><Field label="Arrival"><input name="time" type="time" defaultValue="19:45" required/></Field></div>
-      <Field label="Table"><select name="tableId" required><option value="">Choose an available table</option>{floor.filter((item) => item.status === 'free').map((item) => <option value={item.id} key={item.id}>{tableName(item.id)} · {item.seats} seats</option>)}</select></Field><button className="btn primary">Save reservation</button>
-    </form></Modal>}
   </Page>;
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Banknote, ChefHat, CircleAlert, CreditCard, Minus, Plus, Printer, ReceiptText, Send, ShoppingBag, Smartphone, Trash2, Utensils } from 'lucide-react';
-import { api, Chip, Empty, Field, lineTotal, Loading, Modal, money, Notice, orderName, Page, paisa, Search, Segments, tableName, time, useTask } from './ui';
+import { api, Chip, Empty, Field, lineTotal, Loading, Modal, money, Notice, orderName, Page, paisa, printTicket, Search, Segments, tableName, time, useTask } from './ui';
+import { t } from './locale';
 
 export function DishCard({ dish, onClick }) {
   return <button className="dish-card" disabled={dish.soldOut} onClick={() => onClick(dish)}>
@@ -9,9 +10,9 @@ export function DishCard({ dish, onClick }) {
   </button>;
 }
 
-export function DishPicker({ menu, onPick }) {
+export function DishPicker({ menu, onPick, initialSearch = '' }) {
   const [category, setCategory] = useState('All dishes');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const [veg, setVeg] = useState(false);
   const all = ['All dishes', ...new Set(menu.map((dish) => dish.category))];
   const shown = menu.filter((dish) => (category === 'All dishes' || dish.category === category) && (!veg || dish.veg) && dish.name.toLowerCase().includes(search.toLowerCase()));
@@ -199,11 +200,12 @@ export function Kitchen({ state, act }) {
       {overdue && <div className="kitchen-alert">Waiting over two minutes. Accept or decline before automatic refund.</div>}
       {stage === 'awaiting' && <form className="ticket-actions" onSubmit={(event) => { event.preventDefault(); actions('accept', [], { minutes: Number(new FormData(event.currentTarget).get('minutes')) }); }}><input name="minutes" aria-label="Preparation minutes" type="number" min="5" max="120" defaultValue="20" required/><button className="btn primary">Accept</button><button type="button" className="btn" onClick={() => setDecline(order)}>Decline</button></form>}
       {stage === 'queued' && <div className="ticket-actions">
-        {alert ? <button className="btn primary" onClick={() => actions('ack', active)}>Read and understood</button> : !!active.length && <button className="btn primary" onClick={() => actions('start', active)}>Start</button>}
+        {alert ? <button className="btn primary" onClick={() => actions('ack', active)}>{t('Read and understood')}</button> : !!active.length && <button className="btn primary" onClick={() => actions('start', active)}>{t('Start')}</button>}
         {!!voided.length && <button className="btn" onClick={() => actions('void-ack', voided)}>Acknowledge void</button>}
         {!!active.filter((item) => item.status === 'queued').length && <button className="btn" onClick={() => actions('blocked', active.filter((item) => item.status === 'queued'))}>Cannot make</button>}
       </div>}
-      {stage === 'cooking' && <button className="btn primary" onClick={() => actions('ready')}>Mark ready</button>}
+      {stage === 'cooking' && <button className="btn primary" onClick={() => actions('ready')}>{t('Mark ready')}</button>}
+      {stage !== 'awaiting' && <button type="button" className="btn small print-hide" onClick={printTicket}><Printer size={14}/> {t('Print ticket')}</button>}
       {stage === 'ready' && order.channel === 'direct' && ['ready', 'picked-up'].includes(order.status) && <button className="btn primary" onClick={() => actions(order.status === 'picked-up' ? 'delivered' : order.fulfilment === 'pickup' ? 'collected' : 'picked-up', [])}>{order.status === 'picked-up' ? 'Mark delivered' : order.fulfilment === 'pickup' ? 'Mark collected' : 'Simulate rider pickup'}</button>}
     </article>;
   }
@@ -236,6 +238,10 @@ export function Billing({ state, route, navigate, act }) {
   const order = state.orders.find((entry) => entry.id === route[1]);
   const receipt = state.bills.find((entry) => entry.id === order?.billId);
   const [discount, setDiscount] = useState('0');
+  const [guestId, setGuestId] = useState('');
+  const [guest, setGuest] = useState(null);
+  const [guestError, setGuestError] = useState('');
+  const [points, setPoints] = useState('');
   const [shares, setShares] = useState(1);
   const [percentage, setPercentage] = useState(false);
   const [gstin, setGstin] = useState('');
@@ -253,7 +259,8 @@ export function Billing({ state, route, navigate, act }) {
   const orderId = order?.id;
   const billing = order?.billing;
   const signature = order?.items.map((item) => item.itemId + item.status).join() ?? '';
-  const pricing = percentage ? { discountBps: paisa(discount) } : { discount: paisa(discount) };
+  const pricing = Number(points) > 0 ? { guestId: guest?.id, loyaltyPoints: Number(points) }
+    : { ...(percentage ? { discountBps: paisa(discount) } : { discount: paisa(discount) }), guestId: guest?.id };
   const quoteRequest = JSON.stringify({ ...pricing, shares });
   useEffect(() => {
     if (!orderId || receipt) return;
@@ -290,7 +297,7 @@ export function Billing({ state, route, navigate, act }) {
   const due = byDish ? itemAmount : amount === '' ? remaining : paisa(amount);
   const methodOptions = [['cash', <><Banknote size={15}/> Cash</>], ['upi', <><Smartphone size={15}/> UPI</>], ['card', <><CreditCard size={15}/> Card</>]];
   return <Page title={orderName(order) + ' bill'} description={'DD-' + order.number + ' · ' + order.channel} actions={<button className="btn" onClick={() => navigate('billing')}><ArrowLeft size={16}/> All bills</button>}>
-    <div className="split-layout"><section className="panel padded stack"><div className="panel-title"><ReceiptText size={17}/><h2>Bill summary</h2></div>{unserved && <Notice>Some dishes are still in the kitchen.</Notice>}<BillLines order={order} totals={quote}/>{quoteError && <Notice>{quoteError}</Notice>}
+    <div className="split-layout"><section className="panel padded stack"><div className="panel-title"><ReceiptText size={17}/><h2>{t('Bill summary')}</h2></div>{unserved && <Notice>Some dishes are still in the kitchen.</Notice>}<BillLines order={order} totals={quote}/>{quoteError && <Notice>{quoteError}</Notice>}
       {!billing && <>
         <div className="form-cols">
           <Field label={percentage ? 'Discount (%)' : 'Discount (₹)'}>
@@ -300,10 +307,21 @@ export function Billing({ state, route, navigate, act }) {
         </div>
         <label className="check"><input type="checkbox" checked={percentage} onChange={(e) => { setPercentage(e.target.checked); setDiscount('0'); }}/> Use percentage discount</label>
         <Field label="Guest GSTIN (optional)"><input value={gstin} maxLength={15} onChange={(e) => setGstin(e.target.value.toUpperCase())}/></Field>
+        <div className="button-row">
+          <Field label="Loyalty guest ID"><input value={guestId} onChange={(event) => {
+            setGuestId(event.target.value); setGuest(null); setPoints(''); setGuestError('');
+          }}/></Field>
+          <button className="btn" disabled={!guestId.trim()} onClick={async () => {
+            try { setGuest(await api('/loyalty/guest/' + encodeURIComponent(guestId.trim()))); setGuestError(''); }
+            catch (failure) { setGuestError(failure.message); }
+          }}>Find guest</button>
+        </div>
+        {guestError && <Notice>{guestError}</Notice>}
+        {guest && <Field label={guest.name + ' · ' + guest.balance + ' points available'}><input type="number" step="1" min="0" max={guest.balance} value={points} onChange={(event) => setPoints(event.target.value)}/></Field>}
       </>}
       {!billing && quote && quote.discount * 10 > quote.subtotal && <Field label="Manager PIN"><input type="password" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value)}/></Field>}
     </section>
-    <aside className="panel padded stack aside-start"><div className="panel-title"><CreditCard size={18}/><h2>Payment</h2></div>
+    <aside className="panel padded stack aside-start"><div className="panel-title"><CreditCard size={18}/><h2>{t('Payment')}</h2></div>
       {!quote && !quoteError && <Loading text="Calculating balance…"/>}
       <div className="total"><span>Balance</span><strong>{money(remaining)}</strong></div>
       {!started && <Segments values={[['amount', 'Amount or equal shares'], ['item', 'By dish']]} value={split} onChange={(kind) => { setSplit(kind); setAmount(''); }}/>}
@@ -348,7 +366,7 @@ export function Billing({ state, route, navigate, act }) {
         <button className="btn primary" disabled={!quote || task.pending || (byDish && !itemIds.length)}>Record {method.toUpperCase()} payment</button>
       </form>}
       {!!payments.length && <div className="lines">{payments.map((entry) => <div className="line" key={entry.id}><div><strong>{entry.method.toUpperCase()} · {money(entry.amount)}</strong><small>{entry.status}{entry.change > 0 && ' · change ' + money(entry.change)}</small></div>{entry.status === 'pending' && state.demo && <div className="stack compact"><button className="btn small" onClick={() => act('/billing/' + order.id + '/payment/' + entry.id + '/simulate', { outcome: 'confirmed' }, 'Mock partner confirmed payment')}>Simulate confirmation</button><button className="btn small" onClick={() => act('/billing/' + order.id + '/payment/' + entry.id + '/simulate', { outcome: 'failed' }, 'Mock partner marked payment failed')}>Simulate failure</button></div>}</div>)}</div>}
-      <button className="btn primary" disabled={!ready || unserved} onClick={() => act('/billing/' + order.id + '/finalize', {}, 'Bill finalized')}>Finalize bill</button>
+      <button className="btn primary" disabled={!ready || unserved} onClick={() => act('/billing/' + order.id + '/finalize', {}, 'Bill finalized')}>{t('Finalize bill')}</button>
     </aside></div>
   </Page>;
 }

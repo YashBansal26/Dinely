@@ -351,5 +351,13 @@ fieldset .check { margin-right: 8px; }
   .sidebar, .topbar, .page-heading, .toast { display: none; }
   .workspace-content { padding: 0; }
   .receipt { border: none; box-shadow: none; max-width: none; }
+  .print-hide, .receipt form { display: none !important; }
+  .print-ticket-mode .workspace-content * { visibility: hidden; }
+  .print-ticket-mode .print-ticket, .print-ticket-mode .print-ticket * { visibility: visible; }
+  .print-ticket-mode .print-ticket { position: absolute; inset: 0 auto auto 0; width: 100%; color: #111; background: #fff; }
+  .print-ticket-mode .print-ticket button { display: none; }
 }
+.public-links { margin: 0 0 16px; flex-wrap: wrap; }
+.language-picker { max-width: 100%; padding: 6px 8px; }
+.table-qr { width: min(100%, 240px); height: auto; align-self: center; background: white; }
 
